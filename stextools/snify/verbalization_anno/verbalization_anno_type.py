@@ -221,14 +221,14 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                 if tags and tags[-1][1]=="ADP":
                     new_suggestions=[f"{words} {tags[-1][0]} ?2"]
                 else: 
-                    new_suggestions=[f"{words} ?1", f"?1 {words}"]
+                    new_suggestions=[f"?1 {words}"]
                 for sug in new_suggestions:
                     if sug.strip() and sug.strip() not in suggestions:
                         suggestions.append(sug.strip())
                 continue
             useful_before = sum(1 for s in suggestions if s.strip())
             suggestion= ""
-            if num_args<=1 and form:
+            if num_args==1 and form:
                 #pos= form.find('{#1}')
                 
                 if (form.endswith('{#1}') or form.endswith('#1')):
@@ -418,7 +418,7 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                 if suggestion.strip() and suggestion.strip() not in suggestions:
                     suggestions.append(suggestion.strip())
 
-    elif kind== "symdecl":
+    elif kind== "symdecl" and not correspondances:
         
             if displayed_name:
                 tags_name= tag_phrase(displayed_name, language)
@@ -443,13 +443,13 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                         return []
     
                 if not prep:
-                    suggestion=""
+                    #suggestion=""
                     #suggestion 1
                     
-                    for word,tag in converted:
-                        suggestion += f' {word }{tag}'
-                    suggestion += "?1"       
-                    suggestions.append(suggestion.strip())
+                    #for word,tag in converted:
+                        #suggestion += f' {word }{tag}'
+                    #suggestion += "?1"       
+                    #suggestions.append(suggestion.strip())
     
                     #suggestion 2
                     suggestion=""
@@ -469,7 +469,7 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                         suggestions.append(suggestion.strip())
 
 
-    elif kind=="definiendum":
+    elif kind=="definiendum" and not correspondances:
         match=re.search(r'\\definiendum\{([^}]*)\}\{([^}]*)\}',document, re.DOTALL)
         match_name=re.sub(r'\s+', ' ', match.group(1)).strip()
         
@@ -494,18 +494,19 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                 if num_args<=1:
                     suggestion=""
                     #pos= form.find('{#1}')
-                          
+
+                    if (form.startswith('{#1}') or form.startswith('#1')):
+                        suggestion += "?1"
+                        for word,tag in converted:
+                            suggestion += f' {word }{tag}' 
                         #suggestions.append(suggestion.strip())
-                    if (form.endswith('{#1}') or form.endswith('#1')):
+                    elif (form.endswith('{#1}') or form.endswith('#1')):
                         for word,tag in converted:
                             suggestion += f'{word }{tag} '
                         if prep:
                             suggestion+=prep+ " "
                         suggestion+="?1"
-                    elif (form.startswith('{#1}') or form.startswith('#1')):
-                        suggestion += "?1"
-                        for word,tag in converted:
-                            suggestion += f' {word }{tag}' 
+ 
                     if suggestion not in suggestions:
                         suggestions.append(suggestion.strip())
 
@@ -780,11 +781,11 @@ class DeleteVerbalizationCommand(Command):
         ]
 
 class MarkCompletedCommand(Command):
-    def __init__(self, symbol_name:str, document_content:str, snify_state, insert_position:int,):
+    def __init__(self, symbol_name:str, document_content:str, snify_state,):
         self.symbol_name=symbol_name
         self.document_content=document_content
         self.snify_state=snify_state
-        self.insert_position= insert_position
+        #self.insert_position= insert_position
         super().__init__(CommandInfo(
             pattern_presentation='c',
             description_short='ompleted verbalization',
@@ -792,9 +793,9 @@ class MarkCompletedCommand(Command):
         )) 
 
     def execute(self, call:str)-> list[CommandOutcome]:
-        marker=f"%..VC\n"
-        #insert_position=len(self.document_content)
-        return [SubstitutionOutcome(marker, self.insert_position, self.insert_position)]   
+        marker=f"%verbalization-complete:{self.symbol_name}\n"
+        insert_position=len(self.document_content)
+        return [SubstitutionOutcome(marker, insert_position, insert_position)]   
 class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
     def __init__(self):
         pass
@@ -1059,7 +1060,7 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
         return None
 
     def is_marked_complete ( self, document_content:str, symbol_name:str)->bool:
-        pattern=rf'%..VC'
+        pattern=rf'%verbalization-complete:{re.escape(symbol_name)}\s*'
         return re.search(pattern, document_content, re.MULTILINE) is not None
 # python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\algebraic.de.tex"
 
@@ -1094,61 +1095,67 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
             return candidate, []
         return None
         
-        #our_position = min(positions)
-        #if our_position == -1:    # we did not find anything
-            #return None
-        #elif(document_content.find('\\symdef')==-1 and document_content.find('\\symdecl')>=0 ):
-         #   our_position = document_content.find('\\symdecl')
-        #elif(document_content.find('\\symdef')>=0 and document_content.find('\\symdecl')==-1 ):
-         #   our_position = document_content.find('\\symdef')
-            
-        #return our_position + position, []
 
     def show_current_state(self):
         interface.clear()
         interface.write_text('\nVERBALIZATION SYSTEM\n')
-
         document_content = self.snify_state.get_current_document().get_content()
         position = self.snify_state.cursor.in_doc_pos
-        
         info = self.extract_symbol_information(document_content, position)
         string=document_content[position:]
+
         if info is None:
             interface.write_text("\n No more terms to verbalize.\n")
             return
         symbol_name= info["symbol_name"]
-        info["line"]=string.splitlines()[0]
-        line=info["line"]
+        lines= document_content.split("\n")
+        line_no=document_content[:position].count("\n")
+        start=max(0, line_no-1)
+        end=min(len(lines), line_no+3)
+        interface.show_code("\n".join(lines[start:end]), format='sTeX')
 
-        kind= info["kind"]
-        associated_kind=info.get("associated_kind")
-    
-        #if kind=="symdef":
-           # interface.write_text('\nCurrent \\symdef:\n\n')
-            
-        #elif kind=="symdecl":
-         #   interface.write_text('\nCurrent \\symdecl:\n\n')
-        
-        #else:
-         #   interface.write_text('\nCurrent symbol:\n\n' )
-        interface.show_code(document_content, format='sTeX')
-        
-
-    
         pattern = rf'\\verbalization\{{{re.escape(symbol_name)}\}}\[.*?\]\{{.*?\}}'
         matches = list (re.finditer(pattern, document_content))
+        
         if not matches:
             interface.write_text(f'\nCurrent symbol: "{symbol_name}".\n'
                     )
             return []
+
+        displayed_name= info["displayed_name"]
+        kind= info["kind"]
+        uri= info["uri"]
+        num_args=info.get("num_args", 0)
+        form=info.get("formula")
+        line=info["line"]
+
+        language=self.get_document_language(str(self.snify_state.get_current_document().path))
+        source_document_path=(self.snify_state.get_current_document().path)
+        source_lang=language if kind=="definiendum" else "en"
+        catalog=get_stex_catalogs()[source_lang]
+        correspondances=[]
+        for symbol in catalog.symb_iter():
+            if symbol.uri==uri:
+                for verbalization in catalog.symb_to_verb[symbol]:
+                    verb=verbalization.verb.replace("\n", " ")
+
+                    if verb not in correspondances:
+                        correspondances.append(verb)
+        suggestions=build_suggestions(correspondances, kind, line, symbol_name,num_args,form, source_lang, language, displayed_name, document_content, source_document_path)
+        interface.write_text (f'\nSuggestions for "{symbol_name}": \n')
+        for i, suggestion in enumerate(suggestions, start=1):
+            interface.write_text(f"{i}) {suggestion}\n")
+        #info["line"]=string.splitlines()[0]
+        associated_kind=info.get("associated_kind")
+
         
-        interface.write_text(f'\n Existing verbalizations for the current symbol "{symbol_name}": \n')
+        interface.write_text(f'\nExisting verbalizations for the current symbol "{symbol_name}": \n')
         
 
         for i, match in enumerate(matches, start =1):
             interface.write_text(f"{i}) {match.group(0)}\n"         
             )    
-        
+        interface.write_text("\n")
 #  python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\calculus\source\mod\derivative.en.tex"
 
     def get_command_collection(self, stepper_status: StepperStatus) -> CommandCollection:
@@ -1211,7 +1218,7 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
                 SkipCommand(self.snify_state, description_short='kip'),
                 AddVerbalizationCommand(insert_position, symbol_name, document_content, uri, num_args, suggestions, language, self.snify_state),
                 DeleteVerbalizationCommand(position, symbol_name, document_content, self.snify_state),
-                MarkCompletedCommand(symbol_name, document_content, self.snify_state, insert_position),
+                MarkCompletedCommand(symbol_name, document_content, self.snify_state),
             ],
             have_help=True,
         )
