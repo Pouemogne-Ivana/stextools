@@ -22,27 +22,6 @@ from stextools.utils.json_iter import json_iter
 
 #print(dir(interface))
 
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\ai-agents\source\mod\search-based-agent.en.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\cgroup.zhs.tex"
- 
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\field.en.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\field.de.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\field.zhs.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\ideal.en.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\ideal.de.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\inverse.en.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\algebra\source\mod\inverse.de.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\analysis\source\mod\asymptoticdensity.en.tex"
-
-# python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\analysis\source\mod\asymptoticdensity.de.tex"
 
 # add
 original_get_content= Document.get_content
@@ -54,7 +33,8 @@ def _get_content_utf8_safe(self):
 Document.get_content= _get_content_utf8_safe
 #"en": {"TO":None, "IN": None, "JJ": ":A", "RB": ":A", "NN":":N", "NNS":":N", "VB":":V", "VBD":":V", "VBG": ":V", "VBN":":V","VBP":":V", "VBZ":":V" },
 DEFAULT_LANGUAGE = "en"
-UPOS_MAP: dict[str, dict[str, Optional[str]]] = {"ADP": None, "ADJ": ":A", "ADV": ":A", "NOUN": ":N", "PROPN": ":N", "VERB": ":V", "AUX":":V", "SCONJ":None, "CCONJ":None,}
+BACK="<back>"
+UPOS_MAP: dict[str, dict[str, Optional[str]]] = {"ADP": None, "ADJ": ":A", "ADV": ":A", "NOUN": ":N", "PLAIN": " ", "PROPN": ":N", "VERB": ":V", "AUX":":V", "SCONJ":None, "CCONJ":None, "TO":None, "IN": None,  "JJ": ":A", "RB": ":A", "NN":":N", "NNS":":N", "VB":":V", "VBD":":V", "VBG": ":V", "VBN":":V","VBP":":V", "VBZ":":V"}
 #a dictionary of dictionaries of tags in diffrent languages
 Language_prepositions: dict[str, list[str]]= {"en": ["for", "from", "at", "of", "to","with", "on",], "de":["für", "von", "bei", "zu", "mit","auf"],}
 
@@ -65,6 +45,8 @@ POS_FIXES = {
         "right": ("ADJ", "right"),
         "set": ("NOUN", "set"),
         "inverse": ("NOUN","inverse"),
+        "divisible": ("ADJ", "divisible"),
+        "non":("PLAIN", "non")
     },
     "de": {},
 }
@@ -76,7 +58,7 @@ stanza_pipelines:dict[str, "stanza.Pipeline"]={}
 def get_stanza_pipeline(language:str)->"stanza.Pipeline":
     stanza_code=Stanza_lang_codes.get(language, "en")
     if stanza_code not in stanza_pipelines:
-        stanza_pipelines [stanza_code]= stanza.Pipeline(lang= stanza_code, processors='tokenize,pos,lemma', verbose=False,)
+        stanza_pipelines [stanza_code]= stanza.Pipeline(lang= stanza_code, processors='tokenize,pos,lemma', verbose=False, download_method=None)
     return stanza_pipelines[stanza_code]
 
 def tag_and_lemmatize(text:str, language:str)->list[tuple[str,str,str]]:
@@ -98,7 +80,7 @@ def tag_and_lemmatize(text:str, language:str)->list[tuple[str,str,str]]:
         return [(w, *fixes.get(w.lower(),(p, l))) for w, p, l in merged]
         #return [(word.text, word.upos, word.lemma) for sent in doc.sentences for word in sent.words]
     except Exception as e:
-        interface.write_text(f"\n no Stanza pipeline")
+        interface.write_text(f"\n no Stanza pipeline {e!r}")
         tags=nltk.pos_tag(nltk.word_tokenize(text))
         return[(word, pos, word) for word, pos in tags]
     
@@ -159,14 +141,19 @@ def slot_variants(words:str, num_args:int, form:str)-> list[str]:
        return [f"?1 {words}", f"{words} ?1"]
     
     return[f"{words} {rest}"]
-       
+
+#def find_english_line(english_text:str, symbol_name:str)->str:
+ #   name=re.escape(symbol_name)
+  #  for l in english_text.splitlines():
+   #     s=l.strip()
+    #    if re.match(rf'\\sym(?:def|)')
 
 @functools.cache
 def get_stex_catalogs() -> dict[str, LocalFlamsCatalog]:
     return local_flams_stex_catalogs()
 
 
-def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_name:str, num_args: int, form: Optional[str], source_language:str, language: str, displayed_name:str, document:str, source_document_path:str)-> list[str]:
+def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_name:str, num_args: int, form: Optional[str], source_language:str, language: str, displayed_name:str, document:str, source_document_path:str,)-> list[str]:
     form= form or ""
     if not language:
         language= DEFAULT_LANGUAGE
@@ -192,25 +179,21 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
             last_word= word_in_symbol[-1].lower() if word_in_symbol else ""
             if last_word in prepositions:
                 prep=last_word
-                                  
+
 #generation of suggeestions
     #interface.write_text(f"DEBUG kind={kind!r}, num_args={num_args!r}, form={form!r}, correspondances={correspondances!r}, displayed_name={displayed_name!r}\n")
     if correspondances:
         #print("correspondances:", correspondances)
         for correspondance in correspondances:
-            #tokens= nltk.word_tokenize(correspondance)
+    
             if source_language == "en" and len(correspondance.split()) == 1:
                 tags = tag_and_lemmatize(f"the {correspondance}", source_language)[1:]
             else:
                 tags = tag_phrase(correspondance, source_language)
-            #tags = [(w, *POS_FIXES.get(source_language, {}).get(w.lower(), (p, l))) for w, p, l in tags]
+            
             #print("tags:", tags)
             converted=[]
             for word, pos, lemma in tags:
-                #override=POS_OVERRIDES.get(source_language, {}).get(word.lower())
-                #if override:
-                    #tag=override
-                #else:
                 tag= UPOS_MAP.get(pos, None)
                 if tag is None:
                     continue
@@ -221,12 +204,12 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                 if tags and tags[-1][1]=="ADP":
                     new_suggestions=[f"{words} {tags[-1][0]} ?2"]
                 else: 
-                    new_suggestions=[f"?1 {words}"]
+                    new_suggestions=[f"?1  {words}"]
                 for sug in new_suggestions:
                     if sug.strip() and sug.strip() not in suggestions:
                         suggestions.append(sug.strip())
                 continue
-            useful_before = sum(1 for s in suggestions if s.strip())
+           # useful_before = sum(1 for s in suggestions if s.strip())
             suggestion= ""
             if num_args==1 and form:
                 #pos= form.find('{#1}')
@@ -248,15 +231,16 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                         suggestions.append(suggestion.strip())
 
                 else:
+                    suggestion+="?1"
                     for word,tag in converted:
-                        suggestion += f'{word }{tag} '
+                        suggestion += f' {word }{tag}'
                     if match_name:
                         for word, pos_name, lemma in tags_name:
                             if pos_name in ("ADP", "SCONJ"): 
                                 suggestion+= f'{word} '
-                    else:
-                        suggestion+= " " +prep+ " "
-                    suggestion+="?1"
+                    #else:
+                        #suggestion+= " " +prep+ " "
+                    
 
                 if suggestion not in suggestions:
                     suggestions.append(suggestion.strip())
@@ -314,8 +298,9 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
 
             if converted and not suggestion.strip():
                 words = " ".join(f"{w}{t}" for w, t in converted)
+                
                 if kind =="definiendum" and num_args==0 and not form.strip():
-                    variants=[ f"{words} ?1", f"?1 {words}"]
+                    variants=[f"?1 {words}"]
                 else:
                     variants=slot_variants(words, num_args, form)
                 for s in variants:
@@ -324,17 +309,13 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
 
     elif kind=="symdef" and not correspondances:
         if displayed_name:
-            #tokens_name= nltk.word_tokenize(displayed_name)
+            
             readable=match_name.group(1).strip() if match_name else displayed_name
             if readable:
                 tags_name=tag_phrase(readable, language)
             
             converted=[]
             for word, pos, lemma in tags_name:
-                #override=POS_OVERRIDES.get(language, {}).get(word.lower())
-                #if override:
-                    #tag=override
-                #else:
                 tag= UPOS_MAP.get(pos, None)
                 if tag is None:
                     continue
@@ -351,8 +332,8 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                         for word,tag in converted:
                             suggestion += f'{word }{tag} '
                         if prep:
-                            suggestion+=prep+ " "
-                        suggestion+="?1"
+                            suggestion+=prep
+                        suggestion+=" ?1"
                     elif (form.startswith('{#1}') or form.startswith('#1')):
                         suggestion += "?1"
                         for word,tag in converted:
@@ -428,13 +409,8 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                     prep=displayed_name.split()[-1]
     
                 converted=[]
-                
-                #if not prep:
+
                 for word, pos, lemma in tags_name:
-                        #override=POS_OVERRIDES.get(source_language, {}).get(word.lower())
-                        #if override:
-                            #tag=override
-                        #else:
                     tag= UPOS_MAP.get(pos, None)
                     if tag is None:
                         continue
@@ -443,17 +419,9 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
                         return []
     
                 if not prep:
-                    #suggestion=""
-                    #suggestion 1
-                    
-                    #for word,tag in converted:
-                        #suggestion += f' {word }{tag}'
-                    #suggestion += "?1"       
-                    #suggestions.append(suggestion.strip())
-    
-                    #suggestion 2
+
                     suggestion=""
-                    suggestion+="?1"
+                    suggestion+="?1 "
                     for word,tag in converted:
                         suggestion += f'{word }{tag} '
 
@@ -580,10 +548,11 @@ def build_suggestions(correspondances: list[str], kind: str, line: str, symbol_n
     
 
 class EnglishDocSymbol:
-    def __init__( self, uri:str, path:str, kind:Optional[str]=None,):
+    def __init__( self, uri:str, path:str, kind:Optional[str]=None, line:str=""):
         self.uri= uri
         self.path=path
         self.kind= kind
+        self.line=line
 
 
 class VerbalizationAnnoState:
@@ -610,9 +579,10 @@ class AddVerbalizationCommand(Command):
     def specifications(self)-> Optional[str]:
         for i, s in enumerate(self.suggestions,start=1):
             interface.write_text(f" {i}) {s}\n")
-        interface.write_text("verb_pattern [1]: " if self.suggestions else "pattern: ")
+        interface.write_text("verb_pattern [1] (< = back): " if self.suggestions else "pattern (< = back): ")
         answer= interface.get_input().strip()
-
+        if answer=="<":
+            return None
         if not answer:
             return self.suggestions[0] if self.suggestions else None
         if answer.isdigit():
@@ -643,9 +613,17 @@ class AddVerbalizationCommand(Command):
             num_arguments=num_arguments+1
             annotation_type= letter.upper() +str(num_arguments)
 
-        interface.write_text(f"type ({annotation_type}): ")
-        answer = interface.get_input()
-        return answer if answer else annotation_type
+        while True:
+            interface.write_text(f"type ({annotation_type}) [Enter=ok, <=back]: ")
+            answer = interface.get_input().strip().upper()
+            if answer=="<":
+                return BACK
+            if not answer:
+                return annotation_type
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", answer):
+                return answer
+
+        #return answer if answer else annotation_type
 
     def arg_types(self, specifications:str)-> str:
         args= ""
@@ -657,6 +635,8 @@ class AddVerbalizationCommand(Command):
             while count >0:
                 interface.write_text(f"\nArgument types ({count})(c/d)? Enter= skip: \n")
                 entered= interface.get_input().strip()
+                if entered=="<":
+                    return BACK
                 if entered== "":
                     break
                 if len( entered)== count and all(ch in "cd" for ch in entered):
@@ -670,6 +650,8 @@ class AddVerbalizationCommand(Command):
                 entered= interface.get_input().strip()
                 if entered== "":
                     break
+                if entered=="<":
+                    return BACK
                 if len( entered)== count and all(ch in "kd" for ch in entered):
                     args= entered
                     break
@@ -679,17 +661,22 @@ class AddVerbalizationCommand(Command):
 
     def execute(self,  call: str) -> list[CommandOutcome]:
         """ this is called when the user presses 'a' """
-        
-        specifications= self.specifications()
-        #count= max({int (n) for n in re.findall(r'[#?](\d+)', specifications)}, default=0)
-        if not specifications:
-            return []
-        #if count == 1 and not re.search(r'[#?]1\b', specifications):
-        #    specifications = f"{specifications} ?1"
-        annotation_type= self.annotation_type(specifications)
-        if annotation_type is None:
-            return []
-        
+        while True:
+            specifications= self.specifications()
+            #count= max({int (n) for n in re.findall(r'[#?](\d+)', specifications)}, default=0)
+            if not specifications:
+                return []
+            #if count == 1 and not re.search(r'[#?]1\b', specifications):
+            #    specifications = f"{specifications} ?1"
+            annotation_type= self.annotation_type(specifications)
+            if annotation_type is None:
+                return []
+            if annotation_type== BACK:
+                continue
+            args= self.arg_types(specifications)
+            if args==BACK:
+                continue
+            break
         num_arguments= self.num_args
         #len(re.findall(r'[#?]\d+', specifications))
         verbalization_pattern=re.sub(r'[#?](\d+)', r'?\1', specifications)
@@ -700,7 +687,8 @@ class AddVerbalizationCommand(Command):
         words= re.findall(r"\w+", spec)
         variant = "-".join(words)
 
-        args= self.arg_types(specifications)
+        
+
         optional_parts=[variant]
         if args:
             optional_parts.append(f"args={args}")
@@ -850,7 +838,13 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
         uri= self.get_uri_from_annotations( english_text, sym_match.start(), kind, file_path= english_path,)
         if uri is None:
             return None
-        return EnglishDocSymbol(uri=uri, path= english_path, kind=kind)
+
+        line_start=english_text.rfind("\n", 0, sym_match.start())+1
+        line_end= english_text.find("\n", sym_match.start())
+        if line_end==-1:
+            line_end=len(english_text)
+        english_line=english_text[line_start:line_end].strip()
+        return EnglishDocSymbol(uri=uri, path= english_path, kind=kind, line=english_line)
 
     def get_document_language(self, file_path:str)->str:
         """determine the language of the document"""
@@ -877,7 +871,7 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
         
 
         line_no = document_content[:position].count("\n")
-        annotations= FLAMS.get_file_annotations(str(self.snify_state.get_current_document().path), load=True,)
+        annotations= FLAMS.get_file_annotations(file_path or str(self.snify_state.get_current_document().path), load=True,)
     
         for e in json_iter(annotations):
             if not isinstance(e, dict):
@@ -924,6 +918,7 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
 
             associated_symbol= self.english_symbol_from_not_english_document(str(self.snify_state.get_current_document().path), symbol_name)
             associated_kind=associated_symbol.kind if associated_symbol is not None else None
+            english_line= associated_symbol.line if associated_symbol is not None else ""
 
             symdef_match= re.search(rf'\\symdef\{{{re.escape(symbol_name)}\}}(?:\[[^\]]*\])?\{{(.*)\}}', english_text,)
             if symdef_match is None:
@@ -970,7 +965,7 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
                     end_verbalization= len(document_content)
                 insert_position= end_verbalization +1
 
-            return {"kind": kind, "associated_kind": associated_kind,  "symbol_name": symbol_name, "displayed_name": displayed_name, "uri": uri, "num_args": num_args, "formula": form, "line": symdef_line, "insert_position": insert_position,}
+            return {"kind": kind, "associated_kind": associated_kind,  "symbol_name": symbol_name, "displayed_name": displayed_name, "uri": uri, "num_args": num_args, "formula": form, "line": symdef_line, "english_line": english_line, "insert_position": insert_position,}
 
         #symdef
         elif remaining_document.startswith("\\symdef"):
@@ -1113,14 +1108,11 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
         start=max(0, line_no-1)
         end=min(len(lines), line_no+3)
         interface.show_code("\n".join(lines[start:end]), format='sTeX')
-
+        symdef_line= info["line"]
         pattern = rf'\\verbalization\{{{re.escape(symbol_name)}\}}\[.*?\]\{{.*?\}}'
         matches = list (re.finditer(pattern, document_content))
         
-        if not matches:
-            interface.write_text(f'\nCurrent symbol: "{symbol_name}".\n'
-                    )
-            return []
+        interface.write_text(f'\nCurrent symbol: "{symbol_name}".\n')   
 
         displayed_name= info["displayed_name"]
         kind= info["kind"]
@@ -1128,6 +1120,10 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
         num_args=info.get("num_args", 0)
         form=info.get("formula")
         line=info["line"]
+        #print (line)
+        if kind=="definiendum":
+            english_line=info.get("english_line")or "(not found)"
+            interface.write_text(f'\ncorresponding symbol in english document:\n "{english_line}".\n')
 
         language=self.get_document_language(str(self.snify_state.get_current_document().path))
         source_document_path=(self.snify_state.get_current_document().path)
@@ -1143,18 +1139,17 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
                         correspondances.append(verb)
         suggestions=build_suggestions(correspondances, kind, line, symbol_name,num_args,form, source_lang, language, displayed_name, document_content, source_document_path)
         interface.write_text (f'\nSuggestions for "{symbol_name}": \n')
-        for i, suggestion in enumerate(suggestions, start=1):
-            interface.write_text(f"{i}) {suggestion}\n")
+        if suggestions:
+            for i, suggestion in enumerate(suggestions, start=1):
+                interface.write_text(f"{i}) {suggestion}\n")
         #info["line"]=string.splitlines()[0]
         associated_kind=info.get("associated_kind")
-
         
-        interface.write_text(f'\nExisting verbalizations for the current symbol "{symbol_name}": \n')
-        
-
-        for i, match in enumerate(matches, start =1):
-            interface.write_text(f"{i}) {match.group(0)}\n"         
-            )    
+        if matches:
+            interface.write_text(f'\nExisting verbalizations for the current symbol "{symbol_name}": \n')
+            for i, match in enumerate(matches, start =1):
+                interface.write_text(f"{i}) {match.group(0)}\n"         
+                )    
         interface.write_text("\n")
 #  python -m stextools snify --mode=text,verbalizations "C:\Users\ivana\Desktop\MathHub\smglom\calculus\source\mod\derivative.en.tex"
 
@@ -1198,7 +1193,9 @@ class VerbalizationAnnoType(AnnoType[VerbalizationAnnoState]):
                     for verbalization in catalog.symb_to_verb[symbol]:    
                         if verbalization.verb not in correspondances:
                             correspondances.append(verbalization.verb.replace('\n', ' '))      
-                
+
+            if language!="en": 
+                correspondances= [correspondance for correspondance in correspondances if correspondance!= symbol_name]
             suggestions=build_suggestions(correspondances, kind, line, symbol_name, num_args, form, source_lang, language, displayed_name, document_content, source_document_path)
 
             #if language== "en":
